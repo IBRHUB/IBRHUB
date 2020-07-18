@@ -1,7 +1,3 @@
-# ibrhub
+### Hi, I'm Ibrahim 👋
 
-small windows scripts I use on my pc
-
-* `clean.ps1` deletes temp files
-* `ping.bat` checks the router and the internet
-* `hello.bat` my first script
+I like making Windows faster.
