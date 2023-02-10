@@ -1,9 +1,21 @@
+import re
 from datetime import date
 
 START = date(2009, 1, 7)
 
-today = date.today()
-years = today.year - START.year
-months = today.month - START.month
 
-print(f"Uptime: {years} years, {months} months")
+def uptime():
+    today = date.today()
+    years = today.year - START.year
+    months = today.month - START.month
+    return f"Uptime: {years} years, {months} months"
+
+
+with open("README.md", encoding="utf-8") as f:
+    text = f.read()
+
+block = f"<!-- uptime -->\n{uptime()}\n<!-- /uptime -->"
+text = re.sub(r"<!-- uptime -->.*<!-- /uptime -->", block, text, flags=re.S)
+
+with open("README.md", "w", encoding="utf-8", newline="\n") as f:
+    f.write(text)
