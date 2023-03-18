@@ -14,8 +14,11 @@ def uptime():
 with open("README.md", encoding="utf-8") as f:
     text = f.read()
 
-block = f"<!-- uptime -->\n{uptime()}\n<!-- /uptime -->"
-text = re.sub(r"<!-- uptime -->.*<!-- /uptime -->", block, text, flags=re.S)
+with open("ascii.txt", encoding="utf-8") as f:
+    art = f.read().strip("\n")
+
+block = f"<!-- card -->\n```text\n{art}\n\n{uptime()}\n```\n<!-- /card -->"
+text = re.sub(r"<!-- card -->.*<!-- /card -->", lambda m: block, text, flags=re.S)
 
 with open("README.md", "w", encoding="utf-8", newline="\n") as f:
     f.write(text)
