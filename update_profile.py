@@ -8,6 +8,11 @@ def uptime():
     today = date.today()
     years = today.year - START.year
     months = today.month - START.month
+    if today.day < START.day:
+        months -= 1
+    if months < 0:
+        years -= 1
+        months += 12
     return f"Uptime: {years} years, {months} months"
 
 
