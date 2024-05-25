@@ -40,6 +40,8 @@ with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "ascii.txt"),
 PALETTES = {
     "dark": {"bg": "#0d1117", "border": "#30363d", "art": "#8b949e", "h": "#58a6ff",
              "k": "#ffa657", "v": "#c9d1d9", "d": "#484f58", "g": "#3fb950", "r": "#f85149"},
+    "light": {"bg": "#ffffff", "border": "#d0d7de", "art": "#57606a", "h": "#0969da",
+              "k": "#953800", "v": "#24292f", "d": "#afb8c1", "g": "#1a7f37", "r": "#cf222e"},
 }
 
 
@@ -142,4 +144,4 @@ if __name__ == "__main__":
     for mode in PALETTES:
         with open(f"{mode}_mode.svg", "w", encoding="utf-8") as f:
             f.write(render(mode))
-    print("wrote dark_mode.svg")
+    print("wrote dark_mode.svg, light_mode.svg")
