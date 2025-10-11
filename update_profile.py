@@ -9,9 +9,12 @@ EMAIL = "me@ibrhub.net"
 HOST = "IBRHUB"
 KERNEL = "Windows NT 10.0 (WSL2: Linux)"
 SHELL = "PowerShell 7, Bash"
-IDE = "Neovim, VS Code"
-LANGS = "PowerShell, Batch, Python, C#"
+IDE = "Neovim, Cursor"
+LANG_PROG = "Python, Dart, C++, C#, C"
+LANG_WEB = "TypeScript, JavaScript, PHP"
+LANG_SCRIPT = "PowerShell, Batch"
 LANG_SPOKEN = "Arabic, English"
+LANG_CONFIG = "YAML, JSON"
 HOBBIES = "Windows Tuning"
 
 ART_FONT = 11
@@ -80,8 +83,11 @@ def info_lines():
         [],
     ]
     lines += [
-        kv("Languages", LANGS),
-        kv("Spoken", LANG_SPOKEN),
+        kv("Languages.Programming", LANG_PROG),
+        kv("Languages.Web", LANG_WEB),
+        kv("Languages.Scripting", LANG_SCRIPT),
+        kv("Languages.Config", LANG_CONFIG),
+        kv("Languages.Spoken", LANG_SPOKEN),
         kv("Hobbies", HOBBIES),
         [],
         rule("Contact"),
