@@ -1,7 +1,9 @@
 import calendar
 import html
+import json
 import os
-from datetime import date
+import urllib.request
+from datetime import date, datetime, timezone
 
 USER = "IBRHUB"
 START = date(2009, 1, 7)
@@ -40,12 +42,24 @@ PANEL_BOTTOM_MARGIN = 37
 with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "ascii.txt"), encoding="utf-8") as f:
     ART = f.read().replace("\r\n", "\n").strip("\n")
 
-PALETTES = {
-    "dark": {"bg": "#0d1117", "border": "#30363d", "art": "#8b949e", "h": "#58a6ff",
-             "k": "#ffa657", "v": "#c9d1d9", "d": "#484f58", "g": "#3fb950", "r": "#f85149"},
-    "light": {"bg": "#ffffff", "border": "#d0d7de", "art": "#57606a", "h": "#0969da",
-              "k": "#953800", "v": "#24292f", "d": "#afb8c1", "g": "#1a7f37", "r": "#cf222e"},
-}
+TOKEN = os.environ.get("GITHUB_TOKEN") or ""
+
+
+def gh(url, payload=None, token=None):
+    req = urllib.request.Request(
+        url,
+        data=json.dumps(payload).encode() if payload else None,
+        headers={"Authorization": f"Bearer {token or TOKEN}", "Accept": "application/vnd.github+json"},
+    )
+    with urllib.request.urlopen(req) as r:
+        return r.status, json.loads(r.read() or "{}")
+
+
+def graphql(query, variables=None, token=None):
+    _, resp = gh("https://api.github.com/graphql", {"query": query, "variables": variables or {}}, token)
+    if resp.get("errors"):
+        raise RuntimeError(resp["errors"])
+    return resp["data"]
 
 
 def age(b, t):
@@ -59,9 +73,90 @@ def age(b, t):
     return years, months, days
 
 
+def fetch_stats():
+    yr_aliases = "\n".join(
+        f'y{y}: contributionsCollection(from: "{y}-01-01T00:00:00Z", to: "{y}-12-31T23:59:59Z")'
+        " { contributionCalendar { totalContributions } }"
+        for y in range(START.year, datetime.now(timezone.utc).year + 1)
+    )
+    contrib = graphql(f'query {{ user(login: "{USER}") {{ {yr_aliases} }} }}')["user"]
+    contributions = sum(
+        v["contributionCalendar"]["totalContributions"]
+        for v in contrib.values()
+    )
+    u = graphql(f"""
+    query {{
+      user(login: "{USER}") {{
+        id
+        followers {{ totalCount }}
+        repositories(first: 100, ownerAffiliations: OWNER, privacy: PUBLIC) {{
+          totalCount
+          nodes {{ name stargazerCount isFork }}
+        }}
+        repositoriesContributedTo(first: 1, contributionTypes: [COMMIT, PULL_REQUEST, REPOSITORY]) {{
+          totalCount
+        }}
+      }}
+    }}""")["user"]
+    stats = {
+        "followers": u["followers"]["totalCount"],
+        "repos": u["repositories"]["totalCount"],
+        "contributed": u["repositoriesContributedTo"]["totalCount"],
+        "stars": sum(n["stargazerCount"] for n in u["repositories"]["nodes"]),
+        "contributions": contributions,
+    }
+    stats.update(loc([n["name"] for n in u["repositories"]["nodes"] if not n["isFork"]], u["id"]))
+    return stats
+
+
+LOC_QUERY = """
+query($owner: String!, $name: String!, $id: ID!, $cursor: String) {
+  repository(owner: $owner, name: $name) {
+    defaultBranchRef { target { ... on Commit {
+      history(first: 100, author: {id: $id}, after: $cursor) {
+        pageInfo { hasNextPage endCursor }
+        nodes { additions deletions }
+      }
+    } } }
+  }
+}"""
+
+
+def loc(repo_names, user_id):
+    add = rem = 0
+    for name in repo_names:
+        cursor = None
+        try:
+            while True:
+                ref = graphql(LOC_QUERY, {"owner": USER, "name": name, "id": user_id, "cursor": cursor})["repository"]["defaultBranchRef"]
+                if ref is None:
+                    break
+                h = ref["target"]["history"]
+                add += sum(n["additions"] for n in h["nodes"])
+                rem += sum(n["deletions"] for n in h["nodes"])
+                if not h["pageInfo"]["hasNextPage"]:
+                    break
+                cursor = h["pageInfo"]["endCursor"]
+        except Exception as e:
+            print(f"loc {name}: {e}")
+    return {"loc_add": add, "loc_del": rem, "loc": add - rem}
+
+
+PALETTES = {
+    "dark": {"bg": "#0d1117", "border": "#30363d", "art": "#8b949e", "h": "#58a6ff",
+             "k": "#ffa657", "v": "#c9d1d9", "d": "#484f58", "g": "#3fb950", "r": "#f85149"},
+    "light": {"bg": "#ffffff", "border": "#d0d7de", "art": "#57606a", "h": "#0969da",
+              "k": "#953800", "v": "#24292f", "d": "#afb8c1", "g": "#1a7f37", "r": "#cf222e"},
+}
+
+
 def kv(key, val, width=INFO_W):
     dots = "." * max(width - len(key) - len(str(val)) - 3, 1)
     return [(f"{key}: ", "k"), (dots + " ", "d"), (str(val), "v")]
+
+
+def kv2(k1, v1, k2, v2):
+    return kv(k1, v1, 29) + [(" | ", "d")] + kv(k2, v2, 22)
 
 
 def rule(title=""):
@@ -69,8 +164,9 @@ def rule(title=""):
     return [(label, "h"), ("─" * (INFO_W - len(label)), "d")]
 
 
-def info_lines():
+def info_lines(s):
     y, m, d = age(START, date.today())
+    n = lambda x: f"{x:,}"
     lines = [
         [(f"{USER.lower()}@github ", "h"), ("─" * (INFO_W - len(USER) - 8), "d")],
         [],
@@ -82,6 +178,9 @@ def info_lines():
         kv("Editors", IDE),
         [],
     ]
+    repos = str(s["repos"])
+    if s["contributed"]:
+        repos += f" {{Contributed: {s['contributed']}}}"
     lines += [
         kv("Languages.Programming", LANG_PROG),
         kv("Languages.Web", LANG_WEB),
@@ -92,14 +191,20 @@ def info_lines():
         [],
         rule("Contact"),
         kv("Email", EMAIL),
+        [],
+        rule("GitHub Stats"),
+        kv2("Repos", repos, "Stars", n(s["stars"])),
+        kv2("Contributions", n(s["contributions"]), "Followers", n(s["followers"])),
+        [("Lines of Code: ", "k"), (n(s["loc"]), "v"), (" ( ", "d"),
+         (n(s["loc_add"]) + "++", "g"), (", ", "d"), (n(s["loc_del"]) + "--", "r"), (" )", "d")],
     ]
     return lines
 
 
-def render(mode):
+def render(mode, stats):
     p = PALETTES[mode]
     art = ART.split("\n")
-    rows = info_lines()
+    rows = info_lines(stats)
 
     art_w = max(len(line) for line in art) * ART_CHAR_W
     info_x = int(ART_X + art_w + PANEL_GAP)
@@ -147,7 +252,9 @@ def render(mode):
 
 
 if __name__ == "__main__":
+    stats = fetch_stats()
+    print("stats:", stats)
     for mode in PALETTES:
         with open(f"{mode}_mode.svg", "w", encoding="utf-8") as f:
-            f.write(render(mode))
+            f.write(render(mode, stats))
     print("wrote dark_mode.svg, light_mode.svg")
